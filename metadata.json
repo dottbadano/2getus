@@ -1,0 +1,6 @@
+{
+  "name": "Telaio — Creatore di Siti Web",
+  "description": "Crea, personalizza ed esporta un sito internet professionale in italiano con modelli curati, anteprima dal vivo e codice pronto alla pubblicazione.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
