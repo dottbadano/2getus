@@ -593,4 +593,881 @@ export function WelcomeView({
                           Entra direttamente nell’ambiente completo di simulazione multi-bivio{' '}
                           <strong className="text-white">2getSIM</strong> (aula live e casi
                           interattivi) oppure testa subito un caso di prova qui sotto.
-                        </p
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <a
+                        href={REAL_2GETSIM_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors hover:bg-[#B91C1C]"
+                      >
+                        <span>Apri piattaforma 2getSIM</span>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </a>
+
+                      {activeSimCase && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectActiveMedicoCase(null)}
+                          className="inline-flex items-center gap-1.5 rounded-[4px] border border-zinc-500 px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-zinc-800"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" />
+                          <span>Torna al catalogo</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <AnimatePresence mode="wait" initial={false}>
+                    {activeSimCase ? (
+                      <PanelDissolve key={`runner-${activeSimCase.id}`}>
+                        <SimCaseRunner
+                          simCase={activeSimCase}
+                          mode="solo"
+                          accessLabel={
+                            freeTrialCaseId === activeSimCase.id
+                              ? 'Caso clinico di prova gratuito'
+                              : 'Caso sbloccato'
+                          }
+                          onBackToCatalog={() => onSelectActiveMedicoCase(null)}
+                        />
+                      </PanelDissolve>
+                    ) : (
+                      <PanelDissolve key="medico-catalog">
+                        <div className="border-2 border-[#09090B] bg-[#F4F4F5] p-5 sm:p-6">
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
+                            <div>
+                              <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#09090B]">
+                                Catalogo casi clinici multidisciplinari
+                              </h2>
+                              <p className="mt-1 text-xs text-[#52525B]">
+                                Snodi decisionali condivisi tra chirurgia oncologica, oncologia medica e specialisti d’organo.
+                              </p>
+                            </div>
+                            <span className="font-metrics border border-[#09090B] bg-white px-2.5 py-1 text-xs font-bold text-[#09090B]">
+                              {freeTrialCaseId ? '0 / 1 prova residua' : '1 / 1 prova gratis pronta'}
+                            </span>
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center gap-1 rounded-[4px] border border-[#E4E4E7] bg-white p-1">
+                            {SPECIALTY_FILTERS.map((spec) => (
+                              <button
+                                key={spec}
+                                type="button"
+                                onClick={() => setSelectedSpecialty(spec)}
+                                className={`rounded-[3px] px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                                  selectedSpecialty === spec
+                                    ? 'bg-[#09090B] text-white'
+                                    : 'text-[#52525B] hover:text-[#09090B]'
+                                }`}
+                              >
+                                {spec}
+                              </button>
+                            ))}
+                          </div>
+
+                          {pendingUnlockCase && (
+                            <div className="mt-4 flex flex-col justify-between gap-4 border-2 border-[#DC2626] bg-white p-4 sm:flex-row sm:items-center">
+                              <div>
+                                <div className="text-xs font-bold text-[#DC2626]">
+                                  Sblocco singolo caso online
+                                </div>
+                                <div className="mt-1 text-sm font-bold text-[#09090B]">
+                                  {pendingUnlockCase.code} · {pendingUnlockCase.title}
+                                </div>
+                                <p className="mt-0.5 text-xs text-[#52525B]">
+                                  Hai già usato il caso gratuito ({freeTrialCaseObj?.code}). Puoi sbloccare questo caso a € {pendingUnlockCase.priceEur},00.
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingUnlockCaseId(null)}
+                                  className="rounded-[4px] border border-[#E4E4E7] px-3 py-2 text-xs font-bold text-[#52525B]"
+                                >
+                                  Annulla
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUnlockPaidCase(pendingUnlockCase.id);
+                                    setPendingUnlockCaseId(null);
+                                  }}
+                                  className="rounded-[4px] bg-[#DC2626] px-4 py-2 text-xs font-bold text-white whitespace-nowrap"
+                                >
+                                  Sblocca € {pendingUnlockCase.priceEur},00
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                            {filteredCases.map((simCase) => {
+                              const isTrialCase = freeTrialCaseId === simCase.id;
+                              const isPurchased = purchasedCaseIds.includes(simCase.id);
+                              const canClaimFree = freeTrialCaseId === null;
+
+                              return (
+                                <div
+                                  key={simCase.id}
+                                  className={`flex flex-col justify-between border-2 bg-white p-5 ${
+                                    isTrialCase
+                                      ? 'border-[#DC2626]'
+                                      : isPurchased
+                                        ? 'border-[#09090B]'
+                                        : 'border-[#E4E4E7]'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                      <div className="flex items-center gap-1.5 text-[#52525B]">
+                                        <span className="font-metrics font-bold text-[#DC2626]">
+                                          {simCase.code}
+                                        </span>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-semibold text-[#09090B]">
+                                          {simCase.specialty}
+                                        </span>
+                                      </div>
+
+                                      {isTrialCase ? (
+                                        <span className="inline-flex items-center gap-1 font-metrics font-bold text-[#DC2626]">
+                                          <CheckCircle2 className="h-3.5 w-3.5" />
+                                          Prova attiva
+                                        </span>
+                                      ) : isPurchased ? (
+                                        <span className="inline-flex items-center gap-1 font-metrics font-bold text-[#09090B]">
+                                          <Check className="h-3.5 w-3.5 text-[#DC2626]" />
+                                          Sbloccato
+                                        </span>
+                                      ) : canClaimFree ? (
+                                        <span className="font-metrics font-bold text-[#DC2626]">
+                                          Gratis (1/1)
+                                        </span>
+                                      ) : (
+                                        <span className="font-metrics font-semibold text-[#52525B]">
+                                          € {simCase.priceEur},00
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <h3 className="font-display mt-2 text-xl font-bold leading-snug text-[#09090B]">
+                                      {simCase.title}
+                                    </h3>
+
+                                    <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
+                                      {simCase.patientSummary}
+                                    </p>
+                                  </div>
+
+                                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-4">
+                                    <div className="flex items-center gap-2 text-[11px] text-[#52525B]">
+                                      <span className="font-semibold text-[#09090B]">
+                                        {simCase.pairLabel}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="inline-flex items-center gap-1 font-metrics">
+                                        <Clock className="h-3 w-3" />
+                                        {simCase.durationMin} min
+                                      </span>
+                                    </div>
+
+                                    {isTrialCase || isPurchased ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectActiveMedicoCase(simCase.id)}
+                                        className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#09090B] px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-[#27272A]"
+                                      >
+                                        <Play className="h-3.5 w-3.5 text-[#DC2626]" />
+                                        <span>Avvia caso</span>
+                                      </button>
+                                    ) : canClaimFree ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onClaimFreeTrialCase(simCase.id)}
+                                        className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-[#B91C1C]"
+                                      >
+                                        <Gift className="h-3.5 w-3.5" />
+                                        <span>Prova gratis</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPendingUnlockCaseId(simCase.id)}
+                                        className="inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#09090B] bg-white px-3.5 py-2 text-xs font-bold text-[#09090B] whitespace-nowrap hover:bg-[#09090B] hover:text-white"
+                                      >
+                                        <Lock className="h-3.5 w-3.5 text-[#DC2626]" />
+                                        <span>Sblocca · € {simCase.priceEur}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </PanelDissolve>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+
+              {medicoTab === '2gether-courses' && (
+                <div className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-12">
+                  <div className="space-y-4 lg:col-span-5">
+                    <span className="font-metrics text-xs font-bold tracking-wider text-[#DC2626] uppercase">
+                      Format Multidisciplinare
+                    </span>
+                    <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#09090B] sm:text-3xl">
+                      Due specialisti dello stesso centro. Un unico tavolo decisionale.
+                    </h2>
+                    <p className="text-sm leading-relaxed text-[#52525B]">
+                      I corsi <BrandMark name="2gether" className="text-base" /> superano le
+                      relazioni frontali tradizionali: ogni centro partecipa con una coppia
+                      operativa (es. Chirurgo Oncologo + Oncologo Medico) affrontando snodi reali
+                      con regia interattiva <BrandMark name="2getSIM" className="text-base" />.
+                    </p>
+                    <div className="border-l-2 border-[#DC2626] bg-[#FAFAFA] p-4 text-xs leading-relaxed text-[#09090B]">
+                      <strong>Percorsi attivi e in apertura:</strong> Uro-Oncologia (filone pilota
+                      già operativo), Gineco-Oncologia, Oncologia Toraco-Polmonare e
+                      Gastro-Intestinale.
+                    </div>
+                  </div>
+
+                  <div className="border-2 border-[#09090B] bg-[#F4F4F5] p-6 lg:col-span-7">
+                    <h3 className="font-display text-xl font-bold text-[#09090B]">
+                      Candida la coppia del tuo centro
+                    </h3>
+                    <p className="mt-1 text-xs text-[#52525B]">
+                      Segnala te stesso e il collega dell’altra disciplina con cui condividi i
+                      percorsi oncologici.
+                    </p>
+
+                    {courseSent ? (
+                      <div className="mt-5 rounded-[4px] border-2 border-[#16A34A] bg-white p-5">
+                        <div className="flex items-center gap-2 text-sm font-bold text-[#166534]">
+                          <CheckCircle2 className="h-5 w-5 text-[#16A34A]" />
+                          <span>Candidatura registrata con successo</span>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-[#52525B]">
+                          La segreteria scientifica <BrandMark name="2gether" className="text-xs" /> ha
+                          ricevuto la segnalazione per <strong>{courseCenter}</strong> ({doc1Name} +{' '}
+                          {doc2Name}).
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setCourseSent(false)}
+                          className="mt-4 rounded-[4px] border border-[#09090B] px-3.5 py-1.5 text-xs font-bold text-[#09090B]"
+                        >
+                          Invia un’altra candidatura
+                        </button>
+                      </div>
+                    ) : (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!courseCenter.trim() || !doc1Name.trim() || !doc2Name.trim()) return;
+                          setCourseSent(true);
+                        }}
+                        className="mt-4 space-y-4"
+                      >
+                        <div>
+                          <label className="block text-xs font-bold text-[#09090B]">
+                            Ospedale / Centro Clinico
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={courseCenter}
+                            onChange={(e) => setCourseCenter(e.target.value)}
+                            placeholder="Es. Ospedale / Istituto Clinico"
+                            className="mt-1 w-full rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-bold text-[#09090B]">
+                              1° Specialista (Referente)
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={doc1Name}
+                              onChange={(e) => setDoc1Name(e.target.value)}
+                              className="mt-1 w-full rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-[#09090B]">
+                              Disciplina 1° Specialista
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={doc1Spec}
+                              onChange={(e) => setDoc1Spec(e.target.value)}
+                              className="mt-1 w-full rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-bold text-[#09090B]">
+                              2° Specialista (Partner di coppia)
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={doc2Name}
+                              onChange={(e) => setDoc2Name(e.target.value)}
+                              placeholder="Nome e cognome collega"
+                              className="mt-1 w-full rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-[#09090B]">
+                              Disciplina 2° Specialista
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={doc2Spec}
+                              onChange={(e) => setDoc2Spec(e.target.value)}
+                              className="mt-1 w-full rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-2 rounded-[4px] bg-[#DC2626] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#B91C1C]"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          <span>Invia candidatura coppia 2gether</span>
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {medicoTab === '2getbook' && (
+                <div className="mt-7 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E4E7] pb-4">
+                    <div>
+                      <div className="font-display text-2xl font-extrabold text-[#09090B]">
+                        <span className="text-[#DC2626]">2</span>getbook · Biblioteca Clinica Riservata
+                      </div>
+                      <p className="mt-1 text-xs text-[#52525B]">
+                        PDTA aziendali, flow-chart decisionali commentate e materiali dei workshop 2gether.
+                      </p>
+                    </div>
+                    <span className="font-metrics rounded-[4px] bg-[#09090B] px-3 py-1 text-xs font-bold text-white">
+                      Accesso Medico Verificato
+                    </span>
+                  </div>
+
+                  {docsLoading ? (
+                    <div className="py-8 text-center text-xs text-[#52525B]">
+                      Caricamento archivio 2getbook...
+                    </div>
+                  ) : bookDocs.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {bookDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex flex-col justify-between border-2 border-[#09090B] bg-white p-5"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2 text-xs font-bold text-[#DC2626]">
+                              <FileText className="h-4 w-4" />
+                              <span>Documento 2getbook</span>
+                            </div>
+                            <h3 className="font-display mt-2 text-lg font-bold text-[#09090B]">
+                              {doc.title}
+                            </h3>
+                            {doc.description && (
+                              <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                                {doc.description}
+                              </p>
+                            )}
+                          </div>
+                          <a
+                            href={doc.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-4 inline-flex items-center gap-1.5 self-start rounded-[4px] bg-[#09090B] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#27272A]"
+                          >
+                            <Download className="h-3.5 w-3.5 text-[#DC2626]" />
+                            <span>Apri / Scarica</span>
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      {[
+                        {
+                          tag: 'In preparazione',
+                          title: 'Flow-chart decisionali 2gether',
+                          desc: 'Snodi terapeutici condivisi tra chirurgia oncologica e oncologia medica.',
+                        },
+                        {
+                          tag: 'In preparazione',
+                          title: 'Modelli PDTA & DMT Multidisciplinari',
+                          desc: 'Strutture operative per integrare i percorsi ospedalieri tra reparti.',
+                        },
+                        {
+                          tag: 'In preparazione',
+                          title: 'Slide Deck & Consensus Workshop',
+                          desc: 'Sintesi operative delle sessioni live 2getSIM.',
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.title}
+                          className="border border-[#E4E4E7] bg-[#FAFAFA] p-5"
+                        >
+                          <span className="font-metrics text-[11px] font-bold text-[#DC2626]">
+                            {item.tag}
+                          </span>
+                          <h3 className="font-display mt-2 text-base font-bold text-[#09090B]">
+                            {item.title}
+                          </h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                            {item.desc}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isCeo && medicoTab === 'ceo' && (
+                <div className="mt-7 space-y-8">
+                  {ceoFeedback && (
+                    <div className="rounded-[4px] border border-[#09090B] bg-[#FAFAFA] px-4 py-3 text-xs font-semibold text-[#09090B]">
+                      {ceoFeedback}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col justify-between gap-4 border-2 border-[#DC2626] bg-[#FEF2F2]/60 p-6 sm:flex-row sm:items-center">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#DC2626] uppercase">
+                        <FileSpreadsheet className="h-4 w-4" />
+                        <span>Estrapolazione Dati · Database 2getU</span>
+                      </div>
+                      <h2 className="font-display mt-1 text-xl font-extrabold text-[#09090B]">
+                        Esporta dataset statistico anonimizzato (CSV)
+                      </h2>
+                      <p className="mt-1 text-xs text-[#52525B]">
+                        Estrae dal database <code className="font-mono">2getu-db</code> i profili con
+                        consenso statistico attivo per analisi di aderenza e demografia.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleExport2getUData}
+                        disabled={exportingCsv}
+                        className="inline-flex items-center gap-2 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap hover:bg-[#B91C1C]"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>{exportingCsv ? 'Estrazione...' : 'Scarica CSV Dati 2getU'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCeoSimulatedPersona(true)}
+                        className="rounded-[4px] border-2 border-[#09090B] bg-white px-3.5 py-2 text-xs font-bold text-[#09090B] hover:bg-[#09090B] hover:text-white"
+                      >
+                        Apri vista 2getU
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border-2 border-[#09090B] bg-[#F4F4F5] p-6">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#DC2626] uppercase">
+                      <Upload className="h-4 w-4" />
+                      <span>Pubblicazione contenuti nella piattaforma</span>
+                    </div>
+                    <h2 className="font-display mt-1 text-xl font-extrabold text-[#09090B]">
+                      Aggiungi materiale a 2getbook o Spazio Persona
+                    </h2>
+
+                    <form onSubmit={handlePublishDoc} className="mt-4 space-y-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          required
+                          value={uploadTitle}
+                          onChange={(e) => setUploadTitle(e.target.value)}
+                          placeholder="Titolo documento / guida"
+                          className="rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                        />
+                        <select
+                          value={uploadTarget}
+                          onChange={(e) =>
+                            setUploadTarget(e.target.value as '2getbook' | '2getu_lifestyle')
+                          }
+                          className="rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs font-bold text-[#09090B]"
+                        >
+                          <option value="2getbook">Destinazione: 2getbook (Solo Medici)</option>
+                          <option value="2getu_lifestyle">Destinazione: Spazio Persona (Utenti)</option>
+                        </select>
+                        <input
+                          type="url"
+                          required
+                          value={uploadUrl}
+                          onChange={(e) => setUploadUrl(e.target.value)}
+                          placeholder="Link PDF / Google Drive / Storage"
+                          className="rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <input
+                          type="text"
+                          value={uploadDesc}
+                          onChange={(e) => setUploadDesc(e.target.value)}
+                          placeholder="Breve descrizione..."
+                          className="min-w-[220px] flex-1 rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs text-[#09090B]"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-[4px] bg-[#09090B] px-5 py-2 text-xs font-bold text-white hover:bg-[#27272A]"
+                        >
+                          Pubblica ora
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    <div className="border-2 border-[#09090B] bg-white p-6">
+                      <h3 className="font-display text-lg font-extrabold text-[#09090B]">
+                        Medici registrati · DB 2getSIM ({mediciList.length})
+                      </h3>
+                      <div className="mt-4 divide-y divide-[#E4E4E7] border border-[#E4E4E7]">
+                        {mediciList.length === 0 ? (
+                          <div className="p-4 text-xs text-[#52525B]">Nessun profilo letto.</div>
+                        ) : (
+                          mediciList.map((u) => (
+                            <div
+                              key={u.id}
+                              className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"
+                            >
+                              <div>
+                                <div className="font-bold text-[#09090B]">
+                                  {u.full_name || 'Medico'}
+                                </div>
+                                <div className="text-[11px] text-[#52525B]">
+                                  {u.email}
+                                  {u.center ? ` · ${u.center}` : ''}
+                                </div>
+                              </div>
+                              {u.email.toLowerCase() !== 'dott.badano@gmail.com' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u.id, u.email, 'medici')}
+                                  className="inline-flex items-center gap-1 rounded-[4px] border border-[#DC2626] px-2 py-1 text-[11px] font-bold text-[#DC2626] hover:bg-[#DC2626] hover:text-white"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="border-2 border-[#09090B] bg-white p-6">
+                      <h3 className="font-display text-lg font-extrabold text-[#09090B]">
+                        Persone registrate · DB 2getU ({personeList.length})
+                      </h3>
+                      <div className="mt-4 divide-y divide-[#E4E4E7] border border-[#E4E4E7]">
+                        {personeList.length === 0 ? (
+                          <div className="p-4 text-xs text-[#52525B]">
+                            Nessuna persona ancora registrata su 2getu-db.
+                          </div>
+                        ) : (
+                          personeList.map((u) => (
+                            <div
+                              key={u.id}
+                              className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"
+                            >
+                              <div>
+                                <div className="font-bold text-[#09090B]">
+                                  {u.full_name || 'Utente'}
+                                </div>
+                                <div className="text-[11px] text-[#52525B]">
+                                  {u.email}
+                                  {u.birth_year ? ` · Classe ${u.birth_year}` : ''}
+                                </div>
+                              </div>
+                              {u.email.toLowerCase() !== 'dott.badano@gmail.com' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u.id, u.email, 'utenti')}
+                                  className="inline-flex items-center gap-1 rounded-[4px] border border-[#DC2626] px-2 py-1 text-[11px] font-bold text-[#DC2626] hover:bg-[#DC2626] hover:text-white"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-6">
+              {isCeo && (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border-2 border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2 font-bold text-[#09090B]">
+                    <ShieldCheck className="h-4 w-4 text-[#DC2626]" />
+                    <span>Modalità CEO attiva su 2getU · Estrapolazione dati abilitata</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExport2getUData}
+                    disabled={exportingCsv}
+                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-3 py-1.5 font-bold text-white hover:bg-[#B91C1C]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{exportingCsv ? 'Estrazione...' : 'Esporta CSV Dati 2getU'}</span>
+                  </button>
+                </div>
+              )}
+
+              <p className="max-w-3xl text-sm leading-relaxed text-[#52525B] sm:text-base">
+                Il tuo spazio personale riunisce i <strong>consigli pratici di benessere</strong>{' '}
+                (stagionalità a tavola, movimento per fascia d’età e ricetta del giorno) e l’accesso
+                diretto alla tua app <BrandMark name="2getU" className="text-base" />, il tuo
+                caregiver virtuale per ricordare terapie e appuntamenti.
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-2 border-b-2 border-[#09090B] pb-4">
+                <button
+                  type="button"
+                  onClick={() => setPersonaTab('lifestyle')}
+                  className={`inline-flex items-center gap-2 rounded-[4px] px-4 py-2.5 text-xs font-bold transition-colors ${
+                    personaTab === 'lifestyle'
+                      ? 'bg-[#09090B] text-white'
+                      : 'border border-[#E4E4E7] bg-[#F4F4F5] text-[#09090B] hover:border-[#09090B]'
+                  }`}
+                >
+                  <Salad className="h-4 w-4 text-[#DC2626]" />
+                  <span>Consigli di Vita &amp; Ricetta del Giorno</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPersonaTab('2getu')}
+                  className={`inline-flex items-center gap-2 rounded-[4px] px-4 py-2.5 text-xs font-bold transition-colors ${
+                    personaTab === '2getu'
+                      ? 'bg-[#DC2626] text-white'
+                      : 'border border-[#E4E4E7] bg-[#F4F4F5] text-[#09090B] hover:border-[#09090B]'
+                  }`}
+                >
+                  <HeartPulse className="h-4 w-4" />
+                  <span>Apri 2getU · Caregiver Virtuale</span>
+                </button>
+              </div>
+
+              {personaTab === 'lifestyle' ? (
+                <div className="mt-7 space-y-6">
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <div className="flex flex-col justify-between border-2 border-[#09090B] bg-white p-6 lg:col-span-7">
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#DC2626] uppercase">
+                            <Utensils className="h-3.5 w-3.5" />
+                            <span>La ricetta del giorno · {todayRecipe.day}</span>
+                          </span>
+                          <span className="font-metrics rounded-[3px] bg-[#F4F4F5] px-2 py-0.5 font-bold text-[#09090B]">
+                            Pronta in {todayRecipe.time}
+                          </span>
+                        </div>
+
+                        <h2 className="font-display mt-3 text-2xl font-extrabold tracking-tight text-[#09090B]">
+                          {todayRecipe.title}
+                        </h2>
+
+                        <div className="mt-4 rounded-[4px] bg-[#FAFAFA] p-3.5 text-xs text-[#09090B]">
+                          <strong>Ingredienti essenziali:</strong> {todayRecipe.ingredients}
+                        </div>
+
+                        <p className="mt-3 text-xs leading-relaxed text-[#52525B] sm:text-sm">
+                          {todayRecipe.steps}
+                        </p>
+                      </div>
+
+                      <div className="mt-6 flex items-center justify-between border-t border-[#E4E4E7] pt-4">
+                        <span className="text-[11px] text-[#52525B]">
+                          Aggiornamento automatico quotidiano
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPersonaTab('2getu')}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#DC2626] hover:underline"
+                        >
+                          <span>Apri la tua app 2getU</span>
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col justify-between border-2 border-[#E4E4E7] bg-[#F4F4F5] p-6 lg:col-span-5">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#09090B] uppercase">
+                          <Salad className="h-4 w-4 text-[#DC2626]" />
+                          <span>Stagionalità a tavola · {currentSeason.monthName}</span>
+                        </div>
+                        <h3 className="font-display mt-2 text-xl font-extrabold text-[#09090B]">
+                          Cosa mettere nel carrello questo mese
+                        </h3>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {currentSeason.produce.map((item) => (
+                            <span
+                              key={item}
+                              className="rounded-[4px] border border-[#09090B] bg-white px-2.5 py-1 text-xs font-bold text-[#09090B]"
+                            >
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="mt-4 text-xs leading-relaxed text-[#52525B]">
+                          {currentSeason.tip}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="border-2 border-[#09090B] bg-white p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Activity className="h-4 w-4 text-[#DC2626]" />
+                        <h3 className="font-display text-lg font-extrabold text-[#09090B]">
+                          Stile di vita &amp; Movimento per fascia d’età
+                        </h3>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1 rounded-[4px] border border-[#E4E4E7] bg-[#F4F4F5] p-1">
+                        {(Object.keys(AGE_LIFESTYLE) as AgeGroup[]).map((key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setAgeGroup(key)}
+                            className={`rounded-[3px] px-2.5 py-1 text-xs font-bold transition-colors ${
+                              ageGroup === key
+                                ? 'bg-[#09090B] text-white'
+                                : 'text-[#52525B] hover:text-[#09090B]'
+                            }`}
+                          >
+                            {AGE_LIFESTYLE[key].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <div className="rounded-[4px] bg-[#FAFAFA] p-4">
+                        <div className="text-[11px] font-bold text-[#DC2626] uppercase">
+                          Obiettivo chiave
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#09090B]">
+                          {AGE_LIFESTYLE[ageGroup].focus}
+                        </p>
+                      </div>
+                      <div className="rounded-[4px] bg-[#FAFAFA] p-4">
+                        <div className="text-[11px] font-bold text-[#09090B] uppercase">
+                          Movimento consigliato
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                          {AGE_LIFESTYLE[ageGroup].movement}
+                        </p>
+                      </div>
+                      <div className="rounded-[4px] bg-[#FAFAFA] p-4">
+                        <div className="text-[11px] font-bold text-[#09090B] uppercase">
+                          Equilibrio a tavola
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                          {AGE_LIFESTYLE[ageGroup].nutrition}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {lifestyleDocs.length > 0 && (
+                    <div className="border border-[#E4E4E7] bg-[#FAFAFA] p-5">
+                      <div className="text-xs font-bold text-[#09090B] uppercase">
+                        Guide &amp; Approfondimenti pubblicati
+                      </div>
+                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {lifestyleDocs.map((doc) => (
+                          <a
+                            key={doc.id}
+                            href={doc.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center justify-between rounded-[4px] border border-[#E4E4E7] bg-white p-3.5 text-xs font-bold text-[#09090B] hover:border-[#09090B]"
+                          >
+                            <span>{doc.title}</span>
+                            <Download className="h-4 w-4 text-[#DC2626]" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-7 space-y-4">
+                  <div className="flex flex-col justify-between gap-4 border-2 border-[#09090B] bg-[#09090B] p-5 text-white sm:flex-row sm:items-center">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs">
+                        <HeartPulse className="h-4 w-4 text-[#DC2626]" />
+                        <BrandMark name="2getU" inverted className="text-lg leading-none" />
+                        <span className="text-zinc-400">· Caregiver Virtuale Personale</span>
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-300">
+                        Gestisci qui le tue terapie, i promemoria e i tuoi appuntamenti personali
+                        direttamente dall’applicazione ufficiale 2getU.
+                      </p>
+                    </div>
+
+                    <a
+                      href={REAL_2GETU_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap hover:bg-[#B91C1C]"
+                    >
+                      <span>Apri 2getU a schermo intero</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+
+                  <div className="overflow-hidden border-2 border-[#09090B] bg-white">
+                    <iframe
+                      src={REAL_2GETU_URL}
+                      title="2getU Caregiver Virtuale"
+                      className="h-[740px] w-full border-0"
+                      allow="notifications; clipboard-write"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
