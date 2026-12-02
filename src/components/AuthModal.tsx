@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Stethoscope, UserRound,
 import { AuthMode, DemoSession, UserRole } from '../types/portal';
 import { BrandLogo, BrandMark } from './BrandMark';
 import { PREMIUM_EASE } from './PageTransition';
-import { supabase } from '../lib/supabase';
+import { supabaseMedici, supabaseUtenti } from '../lib/supabase';
 
 interface AuthModalProps {
   open: boolean;
@@ -26,10 +26,12 @@ export function AuthModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [specialty, setSpecialty] = useState('Urologia');
+  const [specialty, setSpecialty] = useState('Oncologia Medica');
   const [center, setCenter] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
   const [birthYear, setBirthYear] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptAnonStats, setAcceptAnonStats] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -53,14 +55,15 @@ export function AuthModal({
 
   const fillDemoProfile = (targetRole: UserRole) => {
     setRole(targetRole);
+    setAcceptTerms(true);
     setError(null);
     setInfoMessage(null);
     if (targetRole === 'medico') {
       setName('Dott. Marco Rossi');
       setEmail('m.rossi@centroclinico-demo.it');
       setPassword('demo2getus');
-      setSpecialty('Urologia · Rete Uro-Oncologica');
-      setCenter('Centro Clinico Area Nord-Ovest (Demo)');
+      setSpecialty('Oncologia Medica');
+      setCenter('Centro Clinico Multidisciplinare (Demo)');
       setOrderNumber('OMCeO 14829');
     } else {
       setName('Paolo Cattaneo');
@@ -95,17 +98,22 @@ export function AuthModal({
       return;
     }
 
+    if (mode === 'register' && !acceptTerms) {
+      setError('Accetta i Termini di Servizio e l’Informativa Privacy per proseguire.');
+      return;
+    }
+
     setError(null);
     setInfoMessage(null);
 
-    // Flusso rapido dimostrativo se si usano gli account demo precompilati
+    // Flusso rapido dimostrativo per account demo precompilati
     if (trimmedEmail.endsWith('-demo.it') || trimmedEmail === 'paolo.cattaneo@esempio.it') {
       onComplete({
         name: trimmedName || (role === 'medico' ? 'Dott. Marco Rossi' : 'Paolo Cattaneo'),
         email: trimmedEmail,
         role,
         specialty: role === 'medico' ? specialty : undefined,
-        center: role === 'medico' ? center.trim() || 'Centro Clinico Area Nord-Ovest (Demo)' : undefined,
+        center: role === 'medico' ? center.trim() || 'Centro Clinico Multidisciplinare (Demo)' : undefined,
         orderNumber: role === 'medico' ? orderNumber.trim() || 'OMCeO 14829' : undefined,
         birthYear: role === 'utente' ? birthYear.trim() || '1959' : undefined,
       });
@@ -116,7 +124,10 @@ export function AuthModal({
 
     try {
       if (mode === 'register') {
-        const { data, error: signUpError } = await supabase.auth.signUp({
+        // Sceglie il database dedicato: DB Medici vs DB Utenti 2getU
+        const targetClient = role === 'medico' ? supabaseMedici : supabaseUtenti;
+
+        const { data, error: signUpError } = await targetClient.auth.signUp({
           email: trimmedEmail,
           password: password.trim(),
           options: {
@@ -127,6 +138,7 @@ export function AuthModal({
               center: role === 'medico' ? center.trim() : null,
               order_number: role === 'medico' ? orderNumber.trim() || null : null,
               birth_year: role === 'utente' ? birthYear.trim() || null : null,
+              anon_stats_consent: role === 'utente' ? acceptAnonStats : false,
             },
           },
         });
@@ -134,7 +146,7 @@ export function AuthModal({
         if (signUpError) throw signUpError;
 
         if (data.user) {
-          await supabase.from('profiles').upsert({
+          await targetClient.from('profiles').upsert({
             id: data.user.id,
             email: trimmedEmail,
             full_name: trimmedName,
@@ -164,31 +176,48 @@ export function AuthModal({
           birthYear: role === 'utente' ? birthYear.trim() || undefined : undefined,
         });
       } else {
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        // LOGIN: controlla prima il DB Medici (incluso CEO), poi il DB Utenti 2getU
+        const isCeo = trimmedEmail === 'dott.badano@gmail.com';
+        let authData = null;
+        let activeClient = supabaseMedici;
+
+        const mediciLogin = await supabaseMedici.auth.signInWithPassword({
           email: trimmedEmail,
           password: password.trim(),
         });
 
-        if (signInError) throw signInError;
-        if (!data.user) throw new Error('Utente non trovato.');
+        if (!mediciLogin.error && mediciLogin.data.user) {
+          authData = mediciLogin.data;
+          activeClient = supabaseMedici;
+        } else {
+          const utentiLogin = await supabaseUtenti.auth.signInWithPassword({
+            email: trimmedEmail,
+            password: password.trim(),
+          });
+          if (!utentiLogin.error && utentiLogin.data.user) {
+            authData = utentiLogin.data;
+            activeClient = supabaseUtenti;
+          } else {
+            throw mediciLogin.error || utentiLogin.error || new Error('Invalid login credentials');
+          }
+        }
 
-        const { data: profile } = await supabase
+        const { data: profile } = await activeClient
           .from('profiles')
           .select('*')
-          .eq('id', data.user.id)
+          .eq('id', authData.user.id)
           .maybeSingle();
 
-        const isCeo = trimmedEmail === 'dott.badano@gmail.com';
         const effectiveRole: UserRole = isCeo
           ? 'medico'
-          : profile?.role === 'utente'
+          : profile?.role === 'utente' || activeClient === supabaseUtenti && profile?.role !== 'medico'
             ? 'utente'
             : 'medico';
 
         onComplete({
           name:
             profile?.full_name ||
-            data.user.user_metadata?.full_name ||
+            authData.user.user_metadata?.full_name ||
             (isCeo ? 'Dott. Gian Maria Badano · CEO' : trimmedEmail.split('@')[0]),
           email: trimmedEmail,
           role: effectiveRole,
@@ -205,6 +234,8 @@ export function AuthModal({
       const msg = err instanceof Error ? err.message : 'Errore durante l’autenticazione.';
       if (msg.includes('Invalid login credentials')) {
         setError('Email o password non corretti.');
+      } else if (msg.includes('Invalid API key')) {
+        setError('Chiave API Supabase non valida. Verifica la configurazione.');
       } else if (msg.includes('User already registered')) {
         setError('Questa email risulta già registrata. Passa alla scheda "Accedi".');
       } else if (msg.includes('Email not confirmed')) {
@@ -225,7 +256,7 @@ export function AuthModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: { duration: 0.18, ease: PREMIUM_EASE } }}
           exit={{ opacity: 0, transition: { duration: 0.14, ease: PREMIUM_EASE } }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0B0C]/70 p-4 backdrop-blur-[2px] sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0B0C]/75 p-4 backdrop-blur-[2px] sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="auth-modal-title"
@@ -256,7 +287,7 @@ export function AuthModal({
                 <BrandMark name="2getus" className="text-xl leading-none" />
                 <span className="text-xs text-[#52525B]">·</span>
                 <span id="auth-modal-title" className="text-xs font-semibold text-[#52525B]">
-                  {mode === 'login' ? 'Accesso account' : 'Nuova registrazione'}
+                  {mode === 'login' ? 'Accesso diretto' : 'Nuova registrazione'}
                 </span>
               </div>
               <button
@@ -270,29 +301,12 @@ export function AuthModal({
             </div>
 
             <div className="p-6 sm:p-7">
-              {/* Auth mode tabs */}
+              {/* Tabs Accedi / Registrati */}
               <div
                 role="tablist"
                 aria-label="Modalità accesso"
                 className="grid grid-cols-2 gap-1 rounded-md bg-[#F6F6F7] p-1"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  onClick={() => {
-                    setMode('register');
-                    setError(null);
-                    setInfoMessage(null);
-                  }}
-                  className={`rounded py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    mode === 'register'
-                      ? 'bg-white text-[#0B0B0C] shadow-xs'
-                      : 'text-[#4A4A52] hover:text-[#0B0B0C]'
-                  }`}
-                >
-                  Registrati
-                </button>
                 <button
                   type="button"
                   role="tab"
@@ -310,68 +324,97 @@ export function AuthModal({
                 >
                   Accedi
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                    setInfoMessage(null);
+                  }}
+                  className={`rounded py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    mode === 'register'
+                      ? 'bg-white text-[#0B0B0C] shadow-xs'
+                      : 'text-[#4A4A52] hover:text-[#0B0B0C]'
+                  }`}
+                >
+                  Registrati
+                </button>
               </div>
 
-              {/* Role selector: Medico vs Utente */}
-              <div className="mt-5">
-                <div className="text-xs font-semibold text-[#0B0B0C]">Seleziona il profilo</div>
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRole('medico');
-                      setError(null);
-                      setInfoMessage(null);
-                    }}
-                    className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-colors ${
-                      role === 'medico'
-                        ? 'border-[#DC2626] bg-[#FEF2F2]/60'
-                        : 'border-[#E4E4E7] bg-white hover:border-[#0B0B0C]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#0B0B0C]">
-                      <Stethoscope className="h-4 w-4 text-[#DC2626]" />
-                      <span>Medico</span>
-                    </div>
-                    <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
-                      Ingresso diretto a 2getSIM, 2gether e 2getbook
-                    </span>
-                  </button>
+              {/* Scelta profilo solo in fase di registrazione */}
+              {mode === 'register' && (
+                <div className="mt-5">
+                  <div className="text-xs font-semibold text-[#0B0B0C]">Chi sei?</div>
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRole('medico');
+                        setError(null);
+                        setInfoMessage(null);
+                      }}
+                      className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-colors ${
+                        role === 'medico'
+                          ? 'border-[#DC2626] bg-[#FEF2F2]/60'
+                          : 'border-[#E4E4E7] bg-white hover:border-[#0B0B0C]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 text-sm font-semibold text-[#0B0B0C]">
+                        <Stethoscope className="h-4 w-4 text-[#DC2626]" />
+                        <span>Medico</span>
+                      </div>
+                      <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
+                        Sblocca 2getSIM, 2gether e 2getbook
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRole('utente');
-                      setError(null);
-                      setInfoMessage(null);
-                    }}
-                    className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-colors ${
-                      role === 'utente'
-                        ? 'border-[#DC2626] bg-[#FEF2F2]/60'
-                        : 'border-[#E4E4E7] bg-white hover:border-[#0B0B0C]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#0B0B0C]">
-                      <UserRound className="h-4 w-4 text-[#DC2626]" />
-                      <span>Utente</span>
-                    </div>
-                    <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
-                      Caregiver virtuale 2getU e stile di vita
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRole('utente');
+                        setError(null);
+                        setInfoMessage(null);
+                      }}
+                      className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-colors ${
+                        role === 'utente'
+                          ? 'border-[#DC2626] bg-[#FEF2F2]/60'
+                          : 'border-[#E4E4E7] bg-white hover:border-[#0B0B0C]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 text-sm font-semibold text-[#0B0B0C]">
+                        <UserRound className="h-4 w-4 text-[#DC2626]" />
+                        <span>Persona</span>
+                      </div>
+                      <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
+                        Caregiver virtuale 2getU e stile di vita
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Quick fill demo strip */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-y border-[#E4E4E7] py-2.5 text-xs">
-                <span className="text-[#4A4A52]">Compilazione rapida demo:</span>
-                <button
-                  type="button"
-                  onClick={() => fillDemoProfile(role)}
-                  className="font-semibold text-[#DC2626] underline-offset-4 hover:underline"
-                >
-                  Inserisci dati demo {role === 'medico' ? 'Medico' : 'Utente'}
-                </button>
+                <span className="text-[#4A4A52]">Test rapido senza email reale:</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fillDemoProfile('medico')}
+                    className="font-semibold text-[#DC2626] underline-offset-4 hover:underline"
+                  >
+                    Demo Medico
+                  </button>
+                  <span className="text-zinc-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => fillDemoProfile('utente')}
+                    className="font-semibold text-[#09090B] underline-offset-4 hover:underline"
+                  >
+                    Demo Persona
+                  </button>
+                </div>
               </div>
 
               {/* Form */}
@@ -433,7 +476,7 @@ export function AuthModal({
                           htmlFor="auth-specialty"
                           className="block text-xs font-semibold text-[#0B0B0C]"
                         >
-                          Specialità clinica
+                          Disciplina clinica
                         </label>
                         <select
                           id="auth-specialty"
@@ -441,10 +484,10 @@ export function AuthModal({
                           onChange={(e) => setSpecialty(e.target.value)}
                           className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-white px-3 py-2 text-sm text-[#0B0B0C] outline-none focus:border-[#0B0B0C]"
                         >
-                          <option value="Urologia">Urologia</option>
                           <option value="Oncologia Medica">Oncologia Medica</option>
+                          <option value="Chirurgia Oncologica">Chirurgia Oncologica</option>
+                          <option value="Urologia">Urologia</option>
                           <option value="Ginecologia Oncologica">Ginecologia Oncologica</option>
-                          <option value="Chirurgia Generale">Chirurgia Generale</option>
                           <option value="Chirurgia Toracica / Pneumologia">
                             Chirurgia Toracica / Pneumologia
                           </option>
@@ -484,7 +527,7 @@ export function AuthModal({
                         type="text"
                         value={center}
                         onChange={(e) => setCenter(e.target.value)}
-                        placeholder="Es. Centro Clinico Area Nord-Ovest"
+                        placeholder="Es. Ospedale / Istituto Clinico"
                         className="mt-1 w-full rounded-md border border-[#E4E4E7] px-3 py-2 text-sm text-[#0B0B0C] outline-none focus:border-[#0B0B0C]"
                       />
                     </div>
@@ -494,7 +537,7 @@ export function AuthModal({
                 {mode === 'register' && role === 'utente' && (
                   <div>
                     <label htmlFor="auth-year" className="block text-xs font-semibold text-[#0B0B0C]">
-                      Anno di nascita (facoltativo)
+                      Anno di nascita (per personalizzare i consigli di benessere)
                     </label>
                     <input
                       id="auth-year"
@@ -504,6 +547,38 @@ export function AuthModal({
                       placeholder="1959"
                       className="font-metrics mt-1 w-full rounded-md border border-[#E4E4E7] px-3 py-2 text-sm text-[#0B0B0C] outline-none focus:border-[#0B0B0C]"
                     />
+                  </div>
+                )}
+
+                {mode === 'register' && (
+                  <div className="space-y-2.5 border-t border-[#E4E4E7] pt-3 text-xs text-[#4A4A52]">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={acceptTerms}
+                        onChange={(e) => setAcceptTerms(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-zinc-300 accent-[#DC2626]"
+                      />
+                      <span>
+                        Accetto i <strong>Termini di Servizio</strong> e l’
+                        <strong>Informativa Privacy</strong> di 2getus.com (obbligatorio).
+                      </span>
+                    </label>
+
+                    {role === 'utente' && (
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={acceptAnonStats}
+                          onChange={(e) => setAcceptAnonStats(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-zinc-300 accent-[#09090B]"
+                        />
+                        <span>
+                          Acconsento all’elaborazione <strong>aggregata e anonimizzata</strong> dei
+                          dati di aderenza ai promemoria per studi statistici (facoltativo).
+                        </span>
+                      </label>
+                    )}
                   </div>
                 )}
 
@@ -535,14 +610,14 @@ export function AuthModal({
                   {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Connessione in corso...</span>
+                      <span>Verifica credenziali...</span>
                     </>
                   ) : (
                     <>
                       <span>
                         {mode === 'login'
-                          ? `Accedi come ${role === 'medico' ? 'Medico' : 'Utente'}`
-                          : `Completa registrazione ${role === 'medico' ? 'Medico' : 'Utente'}`}
+                          ? 'Entra nella tua area'
+                          : `Attiva profilo ${role === 'medico' ? 'Medico' : 'Persona'}`}
                       </span>
                       <ArrowRight className="h-4 w-4" />
                     </>
