@@ -17,11 +17,12 @@ export const supabaseMedici = createClient(mediciUrl, mediciKey);
 export const supabase = supabaseMedici;
 
 // 2. DATABASE PERSONA / UTENTI (dedicato a 2getU & Stile di vita)
-// Appena crei il secondo progetto Supabase per 2getU, inserisci qui (o su Vercel) il suo URL e la sua chiave
 const utentiUrl =
-  import.meta.env.VITE_SUPABASE_UTENTI_URL || mediciUrl;
+  import.meta.env.VITE_SUPABASE_UTENTI_URL ||
+  'https://istsqtbwlxbdqlctnwbq.supabase.co';
 
 const utentiKey =
-  import.meta.env.VITE_SUPABASE_UTENTI_ANON_KEY || mediciKey;
+  import.meta.env.VITE_SUPABASE_UTENTI_ANON_KEY ||
+  'sb_publishable_4ki2G5PssTcyMHiH0HgdoA_aycAXW2-';
 
 export const supabaseUtenti = createClient(utentiUrl, utentiKey);
