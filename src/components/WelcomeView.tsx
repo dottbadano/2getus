@@ -120,6 +120,7 @@ export function WelcomeView({
   const [medicoTab, setMedicoTab] = useState<'2getsim' | '2gether-courses' | '2getbook' | 'ceo'>('2getsim');
   const [personaTab, setPersonaTab] = useState<'lifestyle' | '2getu'>('lifestyle');
   const [showSimInstallGuide, setShowSimInstallGuide] = useState(false);
+  const [icon2getUFailed, setIcon2getUFailed] = useState(false);
 
   const [selectedSpecialty, setSelectedSpecialty] = useState<'Tutti' | SimCaseSpecialty>('Tutti');
   const [pendingUnlockCaseId, setPendingUnlockCaseId] = useState<string | null>(null);
@@ -1427,11 +1428,20 @@ export function WelcomeView({
                 <div className="mt-7 space-y-5">
                   <div className="flex flex-col justify-between gap-4 border-2 border-[#09090B] bg-[#303238] p-6 text-white sm:flex-row sm:items-center">
                     <div className="flex items-start gap-4">
-                      <img
-                        src={REAL_2GETU_ICON}
-                        alt="Icona ufficiale 2getU"
-                        className="h-14 w-14 shrink-0 rounded-2xl border border-zinc-600 object-cover shadow-sm"
-                      />
+                      {!icon2getUFailed ? (
+                        <img
+                          src={REAL_2GETU_ICON}
+                          onError={() => setIcon2getUFailed(true)}
+                          alt="Icona ufficiale 2getU"
+                          referrerPolicy="no-referrer"
+                          className="h-14 w-14 shrink-0 rounded-2xl border border-zinc-500 bg-[#1F2125] object-cover shadow-sm"
+                        />
+                      ) : (
+                        <div className="font-display flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-zinc-500 bg-[#1F2125] text-lg font-extrabold tracking-tight shadow-sm">
+                          <span className="text-[#DC2626]">2</span>
+                          <span className="text-white">getU</span>
+                        </div>
+                      )}
                       <div>
                         <div className="flex items-center gap-2 text-xs">
                           <HeartPulse className="h-4 w-4 text-[#DC2626]" />
