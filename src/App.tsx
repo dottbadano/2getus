@@ -19,8 +19,10 @@ import { PersonalHealthSection } from './components/PersonalHealthSection';
 import { AuthModal } from './components/AuthModal';
 import { WelcomeView } from './components/WelcomeView';
 import { TransitionSweepBar, ViewDissolve } from './components/PageTransition';
+import { ThresholdGate } from './components/ThresholdGate';
 
 export default function App() {
+  const [hasPassedThreshold, setHasPassedThreshold] = useState(false);
   const [activeView, setActiveView] = useState<'portal' | 'welcome'>('portal');
   const [transitionPulse, setTransitionPulse] = useState(0);
   const pendingScrollSectionRef = useRef<string | null>(null);
@@ -85,6 +87,7 @@ export default function App() {
   const handleAuthComplete = (newSession: DemoSession) => {
     triggerSweep();
     setSession(newSession);
+    setHasPassedThreshold(true);
     setAuthModalOpen(false);
     if (newSession.role === 'medico' && pendingTrialCaseId) {
       setFreeTrialCaseId((prev) => prev ?? pendingTrialCaseId);
@@ -158,6 +161,17 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div id="top" className="min-h-screen bg-white text-[#09090B]">
+        {/* Prima schermata cinematografica ("La Soglia") con serratura a punto interrogativo e login diretto */}
+        {!hasPassedThreshold && !session && (
+          <ThresholdGate
+            onEnterPortal={() => {
+              setHasPassedThreshold(true);
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onOpenDirectLogin={() => openAuth('login', 'medico')}
+          />
+        )}
+
         <Header
           session={session}
           activeView={activeView}
@@ -179,6 +193,7 @@ export default function App() {
             setActiveMedicoCaseId(null);
             setPendingTrialCaseId(null);
             setActiveView('portal');
+            setHasPassedThreshold(false);
           }}
         />
 
@@ -321,7 +336,7 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between gap-3 text-xs">
                     <span className="font-metrics font-bold text-[#DC2626]">
-                      01. Percorso Medico
+01. Percorso Medico
                     </span>
                     <Stethoscope className="h-4 w-4 text-[#09090B]" />
                   </div>
@@ -381,7 +396,7 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between gap-3 text-xs">
                     <span className="font-metrics font-bold text-[#09090B]">
-                      02. Percorso Utente
+02. Percorso Utente
                     </span>
                     <UserRound className="h-4 w-4 text-[#DC2626]" />
                   </div>
