@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, ShieldCheck, Stethoscope, UserRound, X } from 'lucide-react';
 import { AuthMode, DemoSession, UserRole } from '../types/portal';
 import { BrandLogo, BrandMark } from './BrandMark';
 
@@ -16,7 +16,6 @@ interface HeaderProps {
 export function Header({
   session,
   activeView,
-  onNavigateSection,
   onOpenAuth,
   onOpenWelcome,
   onReturnToPortal,
@@ -25,6 +24,8 @@ export function Header({
   const [registerMenuOpen, setRegisterMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const isCeo = session?.email?.toLowerCase() === 'dott.badano@gmail.com';
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -46,15 +47,10 @@ export function Header({
     };
   }, []);
 
-  const handleLinkClick = (sectionId: string) => {
-    setMobileMenuOpen(false);
-    onNavigateSection(sectionId);
-  };
-
   return (
     <header className="sticky top-0 z-30 border-b-2 border-[#09090B] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-8 px-5 sm:px-8">
-        {/* Zone 1: Official 2getus Logo + Wordmark */}
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-6 px-5 sm:px-8">
+        {/* Logo ufficiale 2getus */}
         <a
           href="#top"
           onClick={(e) => {
@@ -69,45 +65,26 @@ export function Header({
           <BrandMark name="2getus" className="text-2xl leading-none" />
         </a>
 
-        {/* Zone 2: Quick section links */}
-        <nav aria-label="Sezioni ecosistema 2getus" className="hidden items-center gap-6 lg:gap-8 md:flex">
-          {(
-            [
-              { id: '2getsim', brand: '2getSIM' },
-              { id: '2gether', brand: '2gether' },
-              { id: '2getu', brand: '2getU' },
-            ] as const
-          ).map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              onClick={(e) => {
-                e.preventDefault();
-                handleLinkClick(item.id);
-              }}
-              className="text-lg whitespace-nowrap shrink-0 underline-offset-8 transition-opacity hover:underline"
-            >
-              <BrandMark name={item.brand} className="font-bold" />
-            </a>
-          ))}
-          <a
-            href="#usa-2getsim-live"
-            onClick={(e) => {
-              e.preventDefault();
-              handleLinkClick('usa-2getsim-live');
-            }}
-            className="inline-flex items-baseline gap-1 border-l border-[#E4E4E7] pl-6 text-sm font-bold text-[#09090B] whitespace-nowrap shrink-0 underline-offset-8 transition-colors hover:text-[#DC2626] hover:underline"
-          >
-            <span>Usa</span>
-            <BrandMark name="2getsim" className="text-base font-bold" />
-            <span>Live</span>
-          </a>
-        </nav>
+        {/* Centro: identità sintetica dell'ecosistema */}
+        <div className="hidden items-center gap-3 text-xs font-semibold text-[#52525B] md:flex">
+          <span>Oncologia multidisciplinare &amp; cura quotidiana</span>
+          <span aria-hidden="true" className="text-[#DC2626]">
+            ·
+          </span>
+          <span className="font-metrics text-[#09090B]">2getSIM · 2gether · 2getbook · 2getU</span>
+        </div>
 
-        {/* Zone 3: Accedi & Registrati (with Medico / Utente quick choice) or active session */}
+        {/* Destra: Accedi & Registrati oppure sessione attiva */}
         <div className="flex items-center gap-3 shrink-0">
           {session ? (
             <div className="hidden items-center gap-2.5 sm:flex">
+              {isCeo && (
+                <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-2.5 py-1.5 text-[11px] font-bold tracking-wide text-white uppercase">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>CEO · Direzione Scientifica</span>
+                </span>
+              )}
+
               {activeView === 'portal' ? (
                 <button
                   type="button"
@@ -115,7 +92,13 @@ export function Header({
                   className="inline-flex items-center gap-2 rounded-[4px] border-2 border-[#09090B] bg-[#09090B] px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#27272A]"
                 >
                   <UserRound className="h-3.5 w-3.5 shrink-0" />
-                  <span>Area {session.role === 'medico' ? 'Medico' : 'Utente'}</span>
+                  <span>
+                    {isCeo
+                      ? 'Control Room CEO'
+                      : session.role === 'medico'
+                        ? 'Area Clinica'
+                        : 'Spazio 2getU'}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -123,13 +106,14 @@ export function Header({
                   onClick={onReturnToPortal}
                   className="inline-flex items-center rounded-[4px] border-2 border-[#09090B] bg-white px-3.5 py-2 text-xs font-bold text-[#09090B] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F4F4F5]"
                 >
-                  Torna al portale
+                  Vetrina pubblica
                 </button>
               )}
+
               <button
                 type="button"
                 onClick={onLogout}
-                aria-label="Esci dalla sessione demo"
+                aria-label="Esci"
                 className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#E4E4E7] px-3 py-2 text-xs font-semibold text-[#52525B] whitespace-nowrap shrink-0 transition-colors hover:border-[#09090B] hover:text-[#09090B]"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -164,7 +148,7 @@ export function Header({
                 {registerMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-64 border-2 border-[#09090B] bg-white p-1.5 shadow-xl"
+                    className="absolute right-0 mt-2 w-72 border-2 border-[#09090B] bg-white p-1.5 shadow-xl"
                   >
                     <button
                       type="button"
@@ -173,14 +157,17 @@ export function Header({
                         setRegisterMenuOpen(false);
                         onOpenAuth('register', 'medico');
                       }}
-                      className="flex w-full flex-col px-3 py-2.5 text-left transition-colors hover:bg-[#F4F4F5]"
+                      className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#F4F4F5]"
                     >
-                      <span className="text-sm font-bold text-[#09090B]">
-                        Registrati come Medico
-                      </span>
-                      <span className="mt-0.5 text-xs text-[#52525B]">
-                        Accesso a 2getSIM e corsi 2gether
-                      </span>
+                      <Stethoscope className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+                      <div>
+                        <div className="text-sm font-bold text-[#09090B]">
+                          Registrati come Medico
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#52525B]">
+                          Sblocca 2getSIM, 2gether e 2getbook
+                        </div>
+                      </div>
                     </button>
                     <div className="my-1 border-t border-[#E4E4E7]" />
                     <button
@@ -190,14 +177,17 @@ export function Header({
                         setRegisterMenuOpen(false);
                         onOpenAuth('register', 'utente');
                       }}
-                      className="flex w-full flex-col px-3 py-2.5 text-left transition-colors hover:bg-[#F4F4F5]"
+                      className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#F4F4F5]"
                     >
-                      <span className="text-sm font-bold text-[#09090B]">
-                        Registrati come Utente
-                      </span>
-                      <span className="mt-0.5 text-xs text-[#52525B]">
-                        Reminder personale e caregiver virtuale 2getU
-                      </span>
+                      <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-[#09090B]" />
+                      <div>
+                        <div className="text-sm font-bold text-[#09090B]">
+                          Attiva Spazio Persona · 2getU
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#52525B]">
+                          Caregiver virtuale, stagionalità e ricetta del giorno
+                        </div>
+                      </div>
                     </button>
                   </div>
                 )}
@@ -211,7 +201,7 @@ export function Header({
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Chiudi menu' : 'Apri menu'}
             aria-expanded={mobileMenuOpen}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[4px] border-2 border-[#09090B] text-[#09090B] md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-[4px] border-2 border-[#09090B] text-[#09090B] sm:hidden"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -220,42 +210,8 @@ export function Header({
 
       {/* Mobile drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#E4E4E7] bg-white px-5 py-4 md:hidden">
-          <nav className="flex flex-col gap-3" aria-label="Menu mobile">
-            {(
-              [
-                { id: '2getsim', brand: '2getSIM' },
-                { id: '2gether', brand: '2gether' },
-                { id: '2getu', brand: '2getU' },
-              ] as const
-            ).map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleLinkClick(item.id);
-                }}
-                className="py-1.5 text-xl"
-              >
-                <BrandMark name={item.brand} />
-              </a>
-            ))}
-            <a
-              href="#usa-2getsim-live"
-              onClick={(e) => {
-                e.preventDefault();
-                handleLinkClick('usa-2getsim-live');
-              }}
-              className="inline-flex items-baseline gap-1.5 border-t border-[#E4E4E7] pt-3 text-lg font-bold text-[#09090B]"
-            >
-              <span>Usa</span>
-              <BrandMark name="2getsim" className="text-xl" />
-              <span>Live</span>
-            </a>
-          </nav>
-
-          <div className="mt-4 flex flex-col gap-2 border-t border-[#E4E4E7] pt-4">
+        <div className="border-t border-[#E4E4E7] bg-white px-5 py-4 sm:hidden">
+          <div className="flex flex-col gap-2">
             {session ? (
               <>
                 <button
@@ -268,8 +224,10 @@ export function Header({
                   className="w-full rounded-[4px] bg-[#09090B] px-4 py-2.5 text-sm font-bold text-white"
                 >
                   {activeView === 'portal'
-                    ? `Vai all'Area ${session.role === 'medico' ? 'Medico' : 'Utente'}`
-                    : 'Torna al portale'}
+                    ? isCeo
+                      ? 'Vai alla Control Room CEO'
+                      : `Vai all'Area ${session.role === 'medico' ? 'Clinica' : '2getU'}`
+                    : 'Vetrina pubblica'}
                 </button>
                 <button
                   type="button"
@@ -279,7 +237,7 @@ export function Header({
                   }}
                   className="w-full rounded-[4px] border border-[#E4E4E7] px-4 py-2.5 text-sm font-semibold text-[#09090B]"
                 >
-                  Esci dalla sessione
+                  Esci
                 </button>
               </>
             ) : (
@@ -312,7 +270,7 @@ export function Header({
                   }}
                   className="w-full rounded-[4px] bg-[#09090B] px-4 py-2.5 text-sm font-bold text-white"
                 >
-                  Registrati come Utente (2getU)
+                  Attiva Spazio Persona · 2getU
                 </button>
               </>
             )}
