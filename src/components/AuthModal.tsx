@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Stethoscope, UserRound,
 import { AuthMode, DemoSession, UserRole } from '../types/portal';
 import { BrandLogo, BrandMark } from './BrandMark';
 import { PREMIUM_EASE } from './PageTransition';
-import { supabase } from './supabaseClient';
+import { supabase } from '../lib/supabase';
 
 interface AuthModalProps {
   open: boolean;
@@ -178,18 +178,25 @@ export function AuthModal({
           .eq('id', data.user.id)
           .maybeSingle();
 
-        const effectiveRole: UserRole =
-          profile?.role === 'utente' ? 'utente' : 'medico';
+        const isCeo = trimmedEmail === 'dott.badano@gmail.com';
+        const effectiveRole: UserRole = isCeo
+          ? 'medico'
+          : profile?.role === 'utente'
+            ? 'utente'
+            : 'medico';
 
         onComplete({
           name:
             profile?.full_name ||
             data.user.user_metadata?.full_name ||
-            trimmedEmail.split('@')[0],
+            (isCeo ? 'Dott. Gian Maria Badano · CEO' : trimmedEmail.split('@')[0]),
           email: trimmedEmail,
           role: effectiveRole,
           specialty: effectiveRole === 'medico' ? profile?.specialty || specialty : undefined,
-          center: effectiveRole === 'medico' ? profile?.center || undefined : undefined,
+          center:
+            effectiveRole === 'medico'
+              ? profile?.center || (isCeo ? '2getus · Direzione Scientifica' : undefined)
+              : undefined,
           orderNumber: effectiveRole === 'medico' ? profile?.order_number || undefined : undefined,
           birthYear: effectiveRole === 'utente' ? profile?.birth_year || undefined : undefined,
         });
@@ -327,7 +334,7 @@ export function AuthModal({
                       <span>Medico</span>
                     </div>
                     <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
-                      Ingresso diretto a 2getSIM e 2gether
+                      Ingresso diretto a 2getSIM, 2gether e 2getbook
                     </span>
                   </button>
 
@@ -349,7 +356,7 @@ export function AuthModal({
                       <span>Utente</span>
                     </div>
                     <span className="mt-1 text-xs leading-snug text-[#4A4A52]">
-                      Reminder personale e caregiver virtuale 2getU
+                      Caregiver virtuale 2getU e stile di vita
                     </span>
                   </button>
                 </div>
