@@ -1,9 +1,27 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || 'https://teftbznvlvbgsfdjgvyv.supabase.co';
-const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlZnRiem52bHZiZ3NmZGpndnl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwMjM2NTYsImV4cCI6MjA5MDU5OTY1Nn0.3G3xK_iK5hS2yL8P7xP8Y8xZ8k8v8x8w8z8y8v8u8t8';
+// 1. DATABASE MEDICI (condiviso con 2getSIM, 2gether e 2getbook)
+const mediciUrl =
+  import.meta.env.VITE_SUPABASE_MEDICI_URL ||
+  import.meta.env.VITE_SUPABASE_URL ||
+  'https://teftbznvlvbgsfdjgvyv.supabase.co';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const mediciKey =
+  import.meta.env.VITE_SUPABASE_MEDICI_ANON_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_y8OhYbk4rZ5INVxObf9k2Q_FT_1dURB';
+
+export const supabaseMedici = createClient(mediciUrl, mediciKey);
+
+// Alias di compatibilità
+export const supabase = supabaseMedici;
+
+// 2. DATABASE PERSONA / UTENTI (dedicato a 2getU & Stile di vita)
+// Appena crei il secondo progetto Supabase per 2getU, inserisci qui (o su Vercel) il suo URL e la sua chiave
+const utentiUrl =
+  import.meta.env.VITE_SUPABASE_UTENTI_URL || mediciUrl;
+
+const utentiKey =
+  import.meta.env.VITE_SUPABASE_UTENTI_ANON_KEY || mediciKey;
+
+export const supabaseUtenti = createClient(utentiUrl, utentiKey);
