@@ -15,11 +15,14 @@ import {
   FileText,
   Gift,
   HeartPulse,
+  Info,
   Lock,
   Play,
+  QrCode,
   Salad,
   Send,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   Upload,
@@ -40,7 +43,16 @@ import { PanelDissolve } from './PageTransition';
 import { supabaseMedici, supabaseUtenti } from '../lib/supabase';
 
 const REAL_2GETSIM_URL = 'https://2getsim-enterprise-jnds19mjz-dottbadano.vercel.app/';
+const REAL_2GETSIM_ICON = 'https://2getsim-enterprise-jnds19mjz-dottbadano.vercel.app/icon-512';
+const REAL_2GETSIM_QR = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(
+  REAL_2GETSIM_URL
+)}`;
+
 const REAL_2GETU_URL = 'https://2getu-app.vercel.app/';
+const REAL_2GETU_ICON = 'https://2getu-app.vercel.app/icon-512.png';
+const REAL_2GETU_QR = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(
+  REAL_2GETU_URL
+)}`;
 
 interface WelcomeViewProps {
   session: DemoSession;
@@ -256,6 +268,7 @@ export function WelcomeView({
 
   const [medicoTab, setMedicoTab] = useState<'2getsim' | '2gether-courses' | '2getbook' | 'ceo'>('2getsim');
   const [personaTab, setPersonaTab] = useState<'lifestyle' | '2getu'>('lifestyle');
+  const [showSimInstallGuide, setShowSimInstallGuide] = useState(false);
 
   const [selectedSpecialty, setSelectedSpecialty] = useState<'Tutti' | SimCaseSpecialty>('Tutti');
   const [pendingUnlockCaseId, setPendingUnlockCaseId] = useState<string | null>(null);
@@ -278,6 +291,26 @@ export function WelcomeView({
   const [uploadUrl, setUploadUrl] = useState('');
   const [ceoFeedback, setCeoFeedback] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
+
+  // Consensi obbligatori + facoltativi prima dello sblocco download/installazione app 2getU
+  const consentStorageKey = `2getu_gate_ok_${session.email.trim().toLowerCase()}`;
+  const [mandatoryConsentChecked, setMandatoryConsentChecked] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(consentStorageKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [optionalStatsConsent, setOptionalStatsConsent] = useState<boolean>(false);
+  const [hasUnlocked2getU, setHasUnlocked2getU] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(consentStorageKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [savingGateConsent, setSavingGateConsent] = useState<boolean>(false);
 
   const inferAgeGroup = (): AgeGroup => {
     const yr = Number(session.birthYear);
@@ -311,6 +344,57 @@ export function WelcomeView({
     };
     loadDocuments();
   }, []);
+
+  useEffect(() => {
+    if (isMedicoView) return;
+    const loadUserConsent = async () => {
+      try {
+        const { data: authUser } = await supabaseUtenti.auth.getUser();
+        if (!authUser?.user) return;
+        const { data: profile } = await supabaseUtenti
+          .from('profiles')
+          .select('anon_stats_consent')
+          .eq('id', authUser.user.id)
+          .maybeSingle();
+        if (profile && typeof profile.anon_stats_consent === 'boolean') {
+          setOptionalStatsConsent(profile.anon_stats_consent);
+        }
+      } catch {
+        // Fallback silenzioso
+      }
+    };
+    loadUserConsent();
+  }, [isMedicoView]);
+
+  const handleConfirm2getUAccess = async () => {
+    if (!mandatoryConsentChecked) {
+      setConsentError(
+        'Spunta il consenso obbligatorio al trattamento dei dati per sbloccare l’installazione dell’app 2getU.'
+      );
+      return;
+    }
+    setConsentError(null);
+    setSavingGateConsent(true);
+    try {
+      const { data: authUser } = await supabaseUtenti.auth.getUser();
+      if (authUser?.user) {
+        await supabaseUtenti
+          .from('profiles')
+          .update({ anon_stats_consent: optionalStatsConsent })
+          .eq('id', authUser.user.id);
+      }
+      try {
+        localStorage.setItem(consentStorageKey, 'true');
+      } catch {
+        // Ignora errori storage
+      }
+      setHasUnlocked2getU(true);
+    } catch {
+      setHasUnlocked2getU(true);
+    } finally {
+      setSavingGateConsent(false);
+    }
+  };
 
   useEffect(() => {
     if (!isCeo) return;
@@ -523,7 +607,7 @@ export function WelcomeView({
                   }`}
                 >
                   <Cpu className="h-4 w-4 text-[#DC2626]" />
-                  <span>2getSIM · Simulazioni</span>
+                  <span>2getSIM · App &amp; Simulazioni</span>
                 </button>
 
                 <button
@@ -570,55 +654,103 @@ export function WelcomeView({
 
               {medicoTab === '2getsim' && (
                 <div className="mt-7 space-y-6">
-                  <div className="flex flex-col justify-between gap-4 border-2 border-[#09090B] bg-[#09090B] p-5 text-white sm:flex-row sm:items-center">
-                    <div className="flex items-start gap-4">
-                      <img
-                        src={BRAND_ASSETS.simAppIcon}
-                        alt="Icona 2getSIM"
-                        referrerPolicy="no-referrer"
-                        className="h-14 w-14 shrink-0 rounded-xl border border-zinc-700 object-cover"
-                      />
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <BrandMark name="2getSIM" inverted className="text-lg leading-none" />
-                          <span className="font-bold text-white">Piattaforma Ufficiale Live &amp; Online</span>
-                          <span aria-hidden="true" className="text-zinc-500">
-                            ·
-                          </span>
-                          <span className="font-metrics font-semibold text-[#DC2626]">
-                            Database condiviso attivo
-                          </span>
+                  {/* Banner App nativa 2getSIM (#0A0A0A) + QR & guida installazione */}
+                  <div className="border-2 border-[#09090B] bg-[#0A0A0A] p-5 text-white sm:p-6">
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                      <div className="flex items-start gap-4">
+                        <img
+                          src={REAL_2GETSIM_ICON}
+                          onError={(e) => {
+                            e.currentTarget.src = BRAND_ASSETS.simAppIcon;
+                          }}
+                          alt="Icona 2getSIM"
+                          referrerPolicy="no-referrer"
+                          className="h-14 w-14 shrink-0 rounded-xl border border-zinc-700 object-cover"
+                        />
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <BrandMark name="2getSIM" inverted className="text-lg leading-none" />
+                            <span className="font-bold text-white">Clinical Decision Arena</span>
+                            <span aria-hidden="true" className="text-zinc-500">
+                              ·
+                            </span>
+                            <span className="font-metrics font-semibold text-[#DC2626]">
+                              App Standalone Smartphone / Tablet
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+                            Installabile una sola volta nella schermata Home del telefono o iPad
+                            per partecipare alle sessioni live in aula (accedi con le stesse credenziali di 2getus.com).
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                          Entra direttamente nell’ambiente completo di simulazione multi-bivio{' '}
-                          <strong className="text-white">2getSIM</strong> (aula live e casi
-                          interattivi) oppure testa subito un caso di prova qui sotto.
-                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowSimInstallGuide((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 rounded-[4px] border border-zinc-600 bg-zinc-900 px-3.5 py-2.5 text-xs font-bold text-white whitespace-nowrap hover:border-white"
+                        >
+                          <QrCode className="h-4 w-4 text-[#DC2626]" />
+                          <span>{showSimInstallGuide ? 'Chiudi QR & guida' : 'QR & Installa su telefono'}</span>
+                        </button>
+
+                        <a
+                          href={REAL_2GETSIM_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors hover:bg-[#B91C1C]"
+                        >
+                          <Smartphone className="h-4 w-4" />
+                          <span>Apri App 2getSIM</span>
+                          <ArrowUpRight className="h-4 w-4" />
+                        </a>
+
+                        {activeSimCase && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectActiveMedicoCase(null)}
+                            className="inline-flex items-center gap-1.5 rounded-[4px] border border-zinc-500 px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-zinc-800"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            <span>Torna al catalogo</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                      <a
-                        href={REAL_2GETSIM_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors hover:bg-[#B91C1C]"
-                      >
-                        <span>Apri piattaforma 2getSIM</span>
-                        <ArrowUpRight className="h-4 w-4" />
-                      </a>
+                    {showSimInstallGuide && (
+                      <div className="mt-5 grid grid-cols-1 gap-4 border-t border-zinc-800 pt-5 md:grid-cols-12">
+                        <div className="flex items-center gap-4 rounded-[4px] border border-zinc-800 bg-zinc-900/90 p-3.5 md:col-span-5">
+                          <img
+                            src={REAL_2GETSIM_QR}
+                            alt="QR Code installazione 2getSIM"
+                            className="h-24 w-24 shrink-0 rounded bg-white p-1"
+                          />
+                          <div className="text-xs text-zinc-300">
+                            <div className="font-bold text-white">Sei al computer?</div>
+                            <p className="mt-1 leading-relaxed">
+                              Inquadra questo QR con la fotocamera dello smartphone per aprire e installare subito <strong>2getSIM</strong>.
+                            </p>
+                          </div>
+                        </div>
 
-                      {activeSimCase && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectActiveMedicoCase(null)}
-                          className="inline-flex items-center gap-1.5 rounded-[4px] border border-zinc-500 px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap hover:bg-zinc-800"
-                        >
-                          <ArrowLeft className="h-3.5 w-3.5" />
-                          <span>Torna al catalogo</span>
-                        </button>
-                      )}
-                    </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:col-span-7">
+                          <div className="rounded-[4px] border border-zinc-800 bg-zinc-900/90 p-3.5 text-xs">
+                            <div className="font-bold text-white">iPhone / iPad (Safari)</div>
+                            <p className="mt-1 leading-relaxed text-zinc-300">
+                              Apri 2getSIM $\rightarrow$ tocca <strong>Condividi</strong> $\rightarrow$ <strong>Aggiungi alla schermata Home</strong>.
+                            </p>
+                          </div>
+                          <div className="rounded-[4px] border border-zinc-800 bg-zinc-900/90 p-3.5 text-xs">
+                            <div className="font-bold text-white">Android (Chrome)</div>
+                            <p className="mt-1 leading-relaxed text-zinc-300">
+                              Apri 2getSIM $\rightarrow$ tocca <strong>⋮</strong> in alto a destra $\rightarrow$ <strong>Installa app</strong>.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <AnimatePresence mode="wait" initial={false}>
@@ -641,10 +773,10 @@ export function WelcomeView({
                           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-4">
                             <div>
                               <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#09090B]">
-                                Catalogo casi clinici multidisciplinari
+                                Anteprima casi clinici multidisciplinari
                               </h2>
                               <p className="mt-1 text-xs text-[#52525B]">
-                                Snodi decisionali condivisi tra chirurgia oncologica, oncologia medica e specialisti d’organo.
+                                Testa subito un caso dimostrativo prima di installare l’app 2getSIM sul telefono.
                               </p>
                             </div>
                             <span className="font-metrics border border-[#09090B] bg-white px-2.5 py-1 text-xs font-bold text-[#09090B]">
@@ -1207,6 +1339,16 @@ export function WelcomeView({
                                 <div className="text-[11px] text-[#52525B]">
                                   {u.email}
                                   {u.birth_year ? ` · Classe ${u.birth_year}` : ''}
+                                  {' · '}
+                                  <span
+                                    className={
+                                      u.anon_stats_consent
+                                        ? 'font-bold text-[#16A34A]'
+                                        : 'text-[#71717A]'
+                                    }
+                                  >
+                                    {u.anon_stats_consent ? 'Consenso attivo' : 'Solo uso personale'}
+                                  </span>
                                 </div>
                               </div>
                               {u.email.toLowerCase() !== 'dott.badano@gmail.com' && (
@@ -1249,8 +1391,8 @@ export function WelcomeView({
 
               <p className="max-w-3xl text-sm leading-relaxed text-[#52525B] sm:text-base">
                 Il tuo spazio personale riunisce i <strong>consigli pratici di benessere</strong>{' '}
-                (stagionalità a tavola, movimento per fascia d’età e ricetta del giorno) e l’accesso
-                diretto alla tua app <BrandMark name="2getU" className="text-base" />, il tuo
+                (stagionalità a tavola, movimento per fascia d’età e ricetta del giorno) e l’installazione
+                sul tuo smartphone dell’app <BrandMark name="2getU" className="text-base" />, il tuo
                 caregiver virtuale per ricordare terapie e appuntamenti.
               </p>
 
@@ -1277,8 +1419,8 @@ export function WelcomeView({
                       : 'border border-[#E4E4E7] bg-[#F4F4F5] text-[#09090B] hover:border-[#09090B]'
                   }`}
                 >
-                  <HeartPulse className="h-4 w-4" />
-                  <span>Apri 2getU · Caregiver Virtuale</span>
+                  <Smartphone className="h-4 w-4" />
+                  <span>Scarica App 2getU · Caregiver Virtuale</span>
                 </button>
               </div>
 
@@ -1319,7 +1461,7 @@ export function WelcomeView({
                           onClick={() => setPersonaTab('2getu')}
                           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#DC2626] hover:underline"
                         >
-                          <span>Apri la tua app 2getU</span>
+                          <span>Installa l’app 2getU sul telefono</span>
                           <Sparkles className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -1429,39 +1571,189 @@ export function WelcomeView({
                   )}
                 </div>
               ) : (
-                <div className="mt-7 space-y-4">
-                  <div className="flex flex-col justify-between gap-4 border-2 border-[#09090B] bg-[#09090B] p-5 text-white sm:flex-row sm:items-center">
-                    <div>
-                      <div className="flex items-center gap-2 text-xs">
-                        <HeartPulse className="h-4 w-4 text-[#DC2626]" />
-                        <BrandMark name="2getU" inverted className="text-lg leading-none" />
-                        <span className="text-zinc-400">· Caregiver Virtuale Personale</span>
+                <div className="mt-7 space-y-5">
+                  {/* Intestazione con colore tema nativo di 2getU (#303238) e icona reale icon-512.png */}
+                  <div className="flex flex-col justify-between gap-4 border-2 border-[#09090B] bg-[#303238] p-6 text-white sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-4">
+                      <img
+                        src={REAL_2GETU_ICON}
+                        alt="Icona ufficiale 2getU"
+                        className="h-14 w-14 shrink-0 rounded-2xl border border-zinc-600 object-cover shadow-sm"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2 text-xs">
+                          <HeartPulse className="h-4 w-4 text-[#DC2626]" />
+                          <BrandMark name="2getU" inverted className="text-lg leading-none" />
+                          <span className="text-zinc-300">· App Mobile Caregiver Virtuale</span>
+                        </div>
+                        <h2 className="font-display mt-1.5 text-2xl font-extrabold tracking-tight text-white">
+                          Installa 2getU sul tuo smartphone
+                        </h2>
+                        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-200">
+                          <strong className="text-white">2getU</strong> è pensata per accompagnarti ogni
+                          giorno direttamente dal tuo telefono con notifiche e promemoria personalizzati.
+                          Si installa una sola volta dal browser dello smartphone.
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-zinc-300">
-                        Gestisci qui le tue terapie, i promemoria e i tuoi appuntamenti personali
-                        direttamente dall’applicazione ufficiale 2getU.
-                      </p>
                     </div>
-
-                    <a
-                      href={REAL_2GETU_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[4px] bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap hover:bg-[#B91C1C]"
-                    >
-                      <span>Apri 2getU a schermo intero</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
                   </div>
 
-                  <div className="overflow-hidden border-2 border-[#09090B] bg-white">
-                    <iframe
-                      src={REAL_2GETU_URL}
-                      title="2getU Caregiver Virtuale"
-                      className="h-[740px] w-full border-0"
-                      allow="notifications; clipboard-write"
-                    />
-                  </div>
+                  {!hasUnlocked2getU ? (
+                    /* STEP 1: CONSENSI PRIVACY PRIMA DI SCARICARE L'APP */
+                    <div className="border-2 border-[#09090B] bg-[#FAFAFA] p-6 sm:p-8">
+                      <div className="flex items-start gap-3 rounded-[4px] border border-[#09090B] bg-white p-4">
+                        <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
+                        <div className="text-xs leading-relaxed text-[#09090B]">
+                          <strong>Nota importante per il primo accesso sull’app:</strong> quando
+                          aprirai <BrandMark name="2getU" className="text-xs" /> sul tuo telefono,
+                          accedi usando <strong>la stessa email ({session.email}) e la stessa password</strong>{' '}
+                          che hai appena usato per registrarti su 2getus.com.
+                        </div>
+                      </div>
+
+                      <div className="mt-6 space-y-4">
+                        <div className="text-xs font-bold tracking-wider text-[#09090B] uppercase">
+                          Prima di scaricare l’app 2getU, conferma i tuoi consensi:
+                        </div>
+
+                        <label className="flex items-start gap-3 rounded-[4px] border-2 border-[#09090B] bg-white p-4 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={mandatoryConsentChecked}
+                            onChange={(e) => {
+                              setMandatoryConsentChecked(e.target.checked);
+                              setConsentError(null);
+                            }}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#DC2626]"
+                          />
+                          <span className="leading-relaxed text-[#09090B]">
+                            <strong>[Obbligatorio]</strong> Acconsento al trattamento dei dati personali
+                            e dei promemoria inseriti nell’app <strong>2getU</strong> esclusivamente per la
+                            gestione personale delle mie terapie e dei miei appuntamenti (ai sensi del Regolamento UE 2016/679 - GDPR).
+                          </span>
+                        </label>
+
+                        <label className="flex items-start gap-3 rounded-[4px] border border-[#E4E4E7] bg-white p-4 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={optionalStatsConsent}
+                            onChange={(e) => setOptionalStatsConsent(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#09090B]"
+                          />
+                          <span className="leading-relaxed text-[#52525B]">
+                            <strong className="text-[#09090B]">[Facoltativo]</strong> Acconsento
+                            all’utilizzo in forma <strong>completamente anonima e aggregata</strong>{' '}
+                            dei dati sull’aderenza ai promemoria per finalità statistiche e di ricerca
+                            scientifica (revocabile in ogni momento).
+                          </span>
+                        </label>
+
+                        {consentError && (
+                          <p className="text-xs font-bold text-[#DC2626]">{consentError}</p>
+                        )}
+
+                        <div className="pt-2">
+                          <button
+                            type="button"
+                            disabled={savingGateConsent}
+                            onClick={handleConfirm2getUAccess}
+                            className="inline-flex items-center gap-2 rounded-[4px] bg-[#DC2626] px-6 py-3 text-xs font-bold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+                          >
+                            <ShieldCheck className="h-4 w-4" />
+                            <span>
+                              {savingGateConsent
+                                ? 'Salvataggio consensi...'
+                                : 'Conferma consensi e vai al download di 2getU'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* STEP 2: SCHEDA DOWNLOAD & INSTALLAZIONE APP 2getU SU SMARTPHONE + QR CODE */
+                    <div className="border-2 border-[#09090B] bg-white p-6 sm:p-8 space-y-6">
+                      <div className="flex flex-col justify-between gap-4 border-b border-[#E4E4E7] pb-6 sm:flex-row sm:items-center">
+                        <div>
+                          <span className="font-metrics text-xs font-bold text-[#16A34A] uppercase">
+                            Consensi confermati · App pronta
+                          </span>
+                          <h3 className="font-display mt-1 text-2xl font-extrabold text-[#09090B]">
+                            Scarica e aggiungi 2getU alla schermata Home
+                          </h3>
+                          <p className="mt-1 text-xs text-[#52525B]">
+                            Una volta aggiunta sul telefono, userai sempre direttamente l’icona{' '}
+                            <strong className="text-[#09090B]">2getU</strong> senza dover ripassare dal sito.
+                          </p>
+                        </div>
+
+                        <a
+                          href={REAL_2GETU_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-2 rounded-[4px] bg-[#DC2626] px-5 py-3 text-xs font-bold text-white whitespace-nowrap hover:bg-[#B91C1C]"
+                        >
+                          <Smartphone className="h-4 w-4" />
+                          <span>Apri 2getU per installarla</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                        {/* QR code per chi sta guardando 2getus.com dal PC */}
+                        <div className="flex items-center gap-4 rounded-[4px] border-2 border-[#09090B] bg-[#FAFAFA] p-4 lg:col-span-4">
+                          <img
+                            src={REAL_2GETU_QR}
+                            alt="QR Code installazione 2getU"
+                            className="h-24 w-24 shrink-0 rounded border border-[#E4E4E7] bg-white p-1"
+                          />
+                          <div className="text-xs">
+                            <div className="font-bold text-[#09090B]">
+                              Stai guardando dal computer?
+                            </div>
+                            <p className="mt-1 leading-relaxed text-[#52525B]">
+                              Inquadra questo QR con la fotocamera del tuo cellulare per aprire subito <strong>2getU</strong> e installarla.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="rounded-[4px] border border-[#E4E4E7] bg-[#FAFAFA] p-4 lg:col-span-4">
+                          <div className="text-xs font-bold text-[#09090B]">
+                            Su iPhone (Safari)
+                          </div>
+                          <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-[#52525B]">
+                            <li>Apri il link di <strong>2getU</strong> con Safari.</li>
+                            <li>Tocca l’icona <strong>Condividi</strong> (quadrato con freccia in alto).</li>
+                            <li>Scorri e tocca <strong>Aggiungi alla schermata Home</strong>.</li>
+                          </ol>
+                        </div>
+
+                        <div className="rounded-[4px] border border-[#E4E4E7] bg-[#FAFAFA] p-4 lg:col-span-4">
+                          <div className="text-xs font-bold text-[#09090B]">
+                            Su Android (Chrome)
+                          </div>
+                          <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-[#52525B]">
+                            <li>Apri il link di <strong>2getU</strong> con Chrome.</li>
+                            <li>Tocca i <strong>tre puntini</strong> in alto a destra (oppure il banner in basso).</li>
+                            <li>Seleziona <strong>Installa app</strong> o <strong>Aggiungi a schermata Home</strong>.</li>
+                          </ol>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#09090B] bg-[#FEF2F2]/60 px-4 py-3 text-xs text-[#09090B]">
+                        <span>
+                          <strong>Ricorda al primo avvio dell’app:</strong> accedi con{' '}
+                          <strong>{session.email}</strong> e la stessa password usata qui su 2getus.com.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setHasUnlocked2getU(false)}
+                          className="font-semibold text-[#52525B] underline-offset-4 hover:text-[#09090B] hover:underline"
+                        >
+                          Modifica consensi privacy
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
